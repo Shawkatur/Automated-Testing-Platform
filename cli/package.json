@@ -1,0 +1,8 @@
+{
+  "name": "@qualityhub/cli",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "bin": { "qa": "./qa.mjs" },
+  "description": "Zero-dependency CLI to trigger QualityHub runs from CI"
+}

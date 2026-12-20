@@ -1,0 +1,11 @@
+# .gitlab-ci.yml - QualityHub quality gate
+# Set QA_SERVER_URL (variable) and QA_API_TOKEN (masked variable) in Settings → CI/CD → Variables.
+qualityhub:
+  stage: test
+  image: node:24-alpine
+  script:
+    - node cli/qa.mjs run --category backend --category e2e --env "Staging" --junit qa-results.xml
+  artifacts:
+    when: always
+    reports:
+      junit: qa-results.xml

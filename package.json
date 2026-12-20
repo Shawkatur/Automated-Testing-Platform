@@ -1,0 +1,27 @@
+{
+  "name": "qualityhub",
+  "version": "1.0.0",
+  "private": true,
+  "description": "QualityHub - software quality testing & management platform",
+  "type": "module",
+  "workspaces": ["server", "web", "cli"],
+  "scripts": {
+    "dev": "concurrently -n server,web -c blue,magenta \"npm run dev -w server\" \"npm run dev -w web\"",
+    "build": "npm run build -w server && npm run build -w web",
+    "start": "npm run start -w server",
+    "lint": "eslint .",
+    "typecheck": "npm run typecheck -w server && npm run typecheck -w web",
+    "test": "npm run test -w server",
+    "browsers:install": "npx playwright install chromium firefox webkit",
+    "qa": "node cli/qa.mjs"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.0.0",
+    "concurrently": "^9.0.0",
+    "eslint": "^9.0.0",
+    "eslint-plugin-react-hooks": "^5.0.0",
+    "globals": "^16.0.0",
+    "typescript": "^5.6.0",
+    "typescript-eslint": "^8.0.0"
+  }
+}

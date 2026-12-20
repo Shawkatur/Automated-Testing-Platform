@@ -1,0 +1,10 @@
+node_modules/
+dist/
+data/
+server/data/
+artifacts/
+*.log
+.env
+coverage/
+qa-results*.xml
+.env.bak

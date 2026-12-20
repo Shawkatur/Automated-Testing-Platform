@@ -1,0 +1,52 @@
+# Rendered at container start by the nginx image's envsubst step: only ${API_INTERNAL_URL} is substituted.
+# Upstream is resolved through Docker's embedded DNS at request time, so recreating the api container
+# (new IP) does not require restarting the frontend.
+map $http_upgrade $connection_upgrade {
+  default upgrade;
+  ''      close;
+}
+
+server {
+  listen 80;
+  server_name _;
+  root /usr/share/nginx/html;
+  client_max_body_size 4m;
+  resolver 127.0.0.11 valid=10s ipv6=off;
+  set $api_upstream ${API_INTERNAL_URL};
+
+  proxy_http_version 1.1;
+  proxy_set_header Host $http_host;
+  proxy_set_header X-Real-IP $remote_addr;
+  proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+  proxy_set_header X-Forwarded-Proto $scheme;
+
+  location = /nginx-health { access_log off; return 200 "ok\n"; }
+
+  # Live run updates
+  location /ws {
+    proxy_pass $api_upstream;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection $connection_upgrade;
+    proxy_read_timeout 1h;
+    proxy_send_timeout 1h;
+  }
+
+  # REST API, screenshots/videos, bundled demo app, health
+  location ~ ^/(api|artifacts|demo|healthz)(/|$) {
+    proxy_pass $api_upstream;
+    proxy_read_timeout 120s;   # PDF reports are rendered by the worker
+  }
+
+  # Hashed Vite assets
+  location /assets/ {
+    expires 1y;
+    add_header Cache-Control "public, immutable";
+    try_files $uri =404;
+  }
+
+  # SPA routes
+  location / {
+    add_header Cache-Control "no-cache";
+    try_files $uri /index.html;
+  }
+}

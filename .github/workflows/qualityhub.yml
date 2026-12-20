@@ -1,0 +1,46 @@
+# 1) CI for this repository: lint, typecheck, unit + integration tests, build.
+# 2) Example quality gate: trigger QualityHub suites against a deployed instance and publish JUnit results.
+name: QualityHub
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+  quality-gate:
+    # Runs only when a QualityHub server is configured for this repository.
+    if: ${{ vars.QA_SERVER_URL != '' }}
+    needs: build-and-test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Run QualityHub suites
+        env:
+          QA_SERVER_URL: ${{ vars.QA_SERVER_URL }}
+          QA_API_TOKEN: ${{ secrets.QA_API_TOKEN }}
+        run: node cli/qa.mjs run --category backend --category e2e --env "${{ vars.QA_ENVIRONMENT || 'Local Demo' }}" --junit qa-results.xml
+      - name: Upload JUnit results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qualityhub-junit
+          path: qa-results.xml

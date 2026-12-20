@@ -1,0 +1,114 @@
+# QualityHub - full stack: frontend, backend API, Playwright worker, PostgreSQL, Redis.
+#   cp .env.example .env     # then set JWT_SECRET and SECRETS_KEY (see README)
+#   docker compose up --build
+#   open http://localhost:${FRONTEND_PORT}  (default 8080)
+#
+# Every port, secret and connection string comes from .env. Containers reach each other by service name
+# (postgres, redis, api) on the compose network; only the frontend is published to the host.
+
+x-backend-env: &backend-env
+  NODE_ENV: production
+  DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL in .env}
+  REDIS_URL: ${REDIS_URL:?Set REDIS_URL in .env}
+  JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+  SECRETS_KEY: ${SECRETS_KEY:?Set SECRETS_KEY in .env}
+  ARTIFACT_STORAGE: ${ARTIFACT_STORAGE:-local}
+  ARTIFACTS_DIR: /data/artifacts
+  PUBLIC_URL: ${PUBLIC_URL:?Set PUBLIC_URL in .env}
+
+services:
+  frontend:
+    build:
+      context: .
+      target: web
+    ports:
+      - "${FRONTEND_PORT:-8080}:80"
+    environment:
+      API_INTERNAL_URL: ${API_INTERNAL_URL:?Set API_INTERNAL_URL in .env}
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+  api:
+    build:
+      context: .
+      target: api
+    environment:
+      <<: *backend-env
+      PORT: ${API_PORT:-4000}
+      # The seeded "Local Demo" environment points the workers' browsers at the API's internal URL
+      DEMO_BASE_URL: ${API_INTERNAL_URL:?Set API_INTERNAL_URL in .env}
+      TRUST_PROXY: ${TRUST_PROXY:-uniquelocal}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:?Set ADMIN_EMAIL in .env}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD in .env}
+      SEED_DEMO: ${SEED_DEMO:-true}
+    volumes:
+      - artifacts:/data          # read: serves /artifacts/* (screenshots, videos)
+    expose:
+      - "${API_PORT:-4000}"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  worker:
+    build:
+      context: .
+      target: worker               # FROM mcr.microsoft.com/playwright:v<version in package.json>-noble
+    environment:
+      <<: *backend-env
+      RUN_CONCURRENCY: ${RUN_CONCURRENCY:-2}
+      DEFAULT_TEST_CONCURRENCY: ${DEFAULT_TEST_CONCURRENCY:-4}
+      ALLOW_PLATFORM_DB_TARGET: ${ALLOW_PLATFORM_DB_TARGET:-true}
+    volumes:
+      - artifacts:/data          # write: failure screenshots and videos
+    # Chromium uses /dev/shm heavily; Docker's 64MB default makes it crash on larger pages.
+    # shm_size keeps the worker in its own IPC namespace; `ipc: host` (Playwright's recommendation) also
+    # works but shares the host's IPC namespace - use one or the other, not both.
+    shm_size: "2gb"
+    # PID 1 = tini: reaps orphaned browser processes and forwards SIGTERM to Node for a graceful drain.
+    init: true
+    stop_grace_period: 30s
+    depends_on:
+      api:                       # the API applies the schema and seeds on first start
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    # Scale browser capacity with: docker compose up -d --scale worker=3
+
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    # AOF persistence so queued runs survive a Redis restart
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+volumes:
+  pgdata:       # PostgreSQL data
+  redisdata:    # Redis AOF (run queue)
+  artifacts:    # failure screenshots & videos (local ArtifactStore driver; swap for S3/R2 via ARTIFACT_STORAGE)

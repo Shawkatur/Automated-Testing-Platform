@@ -1,0 +1,19 @@
+// Jenkinsfile - QualityHub quality gate
+// Store the API token as a "Secret text" credential with id "qualityhub-token".
+pipeline {
+  agent { docker { image 'node:24-alpine' } }
+  environment {
+    QA_SERVER_URL = 'https://qualityhub.example.internal'
+    QA_API_TOKEN  = credentials('qualityhub-token')
+  }
+  stages {
+    stage('QualityHub') {
+      steps {
+        sh 'node cli/qa.mjs run --category backend --category e2e --env "Staging" --junit qa-results.xml'
+      }
+    }
+  }
+  post {
+    always { junit allowEmptyResults: true, testResults: 'qa-results.xml' }
+  }
+}
