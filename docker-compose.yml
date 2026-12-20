@@ -22,7 +22,9 @@ services:
       context: .
       target: web
     ports:
-      - "${FRONTEND_PORT:-8080}:80"
+      # Reachable only from this computer. To expose it on your network or a server, set FRONTEND_BIND=0.0.0.0
+      # in .env - and change the default passwords first (README → Quick start).
+      - "${FRONTEND_BIND:-127.0.0.1}:${FRONTEND_PORT:-8080}:80"
     environment:
       API_INTERNAL_URL: ${API_INTERNAL_URL:?Set API_INTERNAL_URL in .env}
     depends_on:

@@ -2,6 +2,10 @@
 # 2) Example quality gate: trigger QualityHub suites against a deployed instance and publish JUnit results.
 name: QualityHub
 
+# Least privilege: the workflow only needs to read the repository (pull requests from forks run untrusted code).
+permissions:
+  contents: read
+
 on:
   push:
     branches: [main]
