@@ -20,6 +20,8 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run typecheck
+      # The integration tests drive the demo app in a real browser (UI tests, account sign-in).
+      - run: npx playwright install --with-deps chromium
       - run: npm test
       - run: npm run build
 
